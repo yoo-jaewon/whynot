@@ -4,18 +4,7 @@ import { test } from 'node:test';
 import { RuleError, explainDay, formatSchedule, parseSchedule, suggestRepair } from '../src/index.js';
 import { formatDay } from '../src/calendar.js';
 import { rejectingFilters, describeDay } from '../src/recur.js';
-import { expand, randomFrom, randomSchedule } from '../support/helpers.js';
-
-// WHYNOT_EFFORT=3 npm test tries three times as many.
-const EFFORT = Number(process.env.WHYNOT_EFFORT ?? 1);
-
-function forRandomSchedules(seed, cases, check) {
-  const random = randomFrom(seed);
-  for (let i = 0; i < Math.ceil(cases * EFFORT); i += 1) {
-    const text = randomSchedule(random);
-    check(text, parseSchedule(text), random);
-  }
-}
+import { ALL_MONTHS, EFFORT, expand, forRandomSchedules, randomFrom, randomSchedule } from '../support/helpers.js';
 
 test('the explanation and the list never disagree', () => {
   forRandomSchedules(1, 130, (text, schedule) => {
@@ -46,7 +35,7 @@ test('a reason is a real cause: without that one condition, the day passes', () 
     const { reasons } = explainDay(schedule, formatDay(day));
     if (reasons.length !== 1 || !reasons[0].part.startsWith('BY') || reasons[0].part === 'BYSETPOS') return;
     const { part } = reasons[0];
-    const without = { ...schedule.rule, [part]: [] };
+    const without = { ...schedule.rule, [part]: part === 'BYMONTH' ? ALL_MONTHS : [] };
     assert.deepEqual(rejectingFilters(without, describeDay(day)), [], `${text} on ${formatDay(day)}`);
     checked += 1;
   });
@@ -118,12 +107,14 @@ test('the slowest rules we know answer within two seconds', () => {
     'DTSTART:20270101\nRRULE:FREQ=YEARLY;INTERVAL=7;BYWEEKNO=53;BYDAY=MO;BYMONTH=6',
     'DTSTART;TZID=America/New_York:20270101T000000\nRRULE:FREQ=DAILY;COUNT=10000',
     `DTSTART;TZID=America/New_York:20270101T000000\nRRULE:FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;${every15Minutes}`,
+    `DTSTART;TZID=America/New_York:20270101T000000\nRRULE:FREQ=YEARLY;BYMONTH=1,2,3,4,5,6,7,8,9,10,11;BYDAY=MO,TU,WE,TH,FR,SA,SU;${every15Minutes}`,
   ];
   for (const text of slow) {
     const schedule = parseSchedule(text);
-    for (const day of ['2027-06-15', '9999-12-31']) {
+    for (const day of ['2027-06-15', '2028-12-15', '9999-12-31']) {
       const begin = performance.now();
       explainDay(schedule, day);
+      suggestRepair(schedule, day);
       const elapsed = performance.now() - begin;
       assert.ok(elapsed < 2000, `${text} on ${day} took ${Math.round(elapsed)} ms`);
     }

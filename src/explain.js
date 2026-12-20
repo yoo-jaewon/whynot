@@ -26,6 +26,7 @@ import {
   describeDay,
   isPicked,
   longestPossibleSilence,
+  occurrencesIn,
   periodAt,
   periodIndexOf,
   positionScope,
@@ -59,6 +60,9 @@ function position(number) {
   return number === -1 ? 'last' : `${ordinal(-number)} last`;
 }
 
+/** "week 2" or "the last week". */
+const numbered = (noun, number) => (number > 0 ? `${noun} ${number}` : `the ${position(number)} ${noun}`);
+
 function joinWords(words) {
   if (words.length < 2) return words.join('');
   return `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
@@ -72,10 +76,10 @@ const FILTER_TEXT = {
     `It is in ${MONTH_NAMES[date.month - 1]}. The rule only covers ${joinWords(rule.BYMONTH.map((month) => MONTH_NAMES[month - 1]))}.`,
   BYWEEKNO(rule, date) {
     const { week, weeksInYear } = weekOf(date.dayNumber, rule.wkst);
-    return `It is in week ${week} of ${weeksInYear}. The rule wants week ${joinWords(rule.BYWEEKNO.map(position))}.`;
+    return `It is in week ${week} of ${weeksInYear}. The rule wants ${joinWords(rule.BYWEEKNO.map((wanted) => numbered('week', wanted)))}.`;
   },
   BYYEARDAY: (rule, date) =>
-    `It is day ${dayOfYear(date)} of ${daysInYear(date.year)}. The rule wants day ${joinWords(rule.BYYEARDAY.map(position))} of the year.`,
+    `It is day ${dayOfYear(date)} of ${daysInYear(date.year)}. The rule wants ${joinWords(rule.BYYEARDAY.map((day) => numbered('day', day)))} of the year.`,
   BYMONTHDAY(rule, date) {
     const length = daysInMonth(date.year, date.month);
     const tooShort = rule.BYMONTHDAY.every((day) => Math.abs(day) > length);
@@ -123,17 +127,17 @@ function parseAskedDay(text) {
 export function explainDay(schedule, dayText) {
   const asked = parseAskedDay(dayText);
   const around = occurrencesAround(schedule, asked.dayNumber);
+  const kept = around.on.filter(({ excluded }) => !excluded);
 
   if (!asked.exists) {
     const text = `${MONTH_NAMES[asked.month - 1]} ${asked.year} has only ${asked.length} days, so this date does not exist.`;
-    const previous = around.on.at(-1) ?? around.previous;
+    const previous = kept.at(-1) ?? around.previous;
     return {
       day: String(dayText).trim(), happens: false, occurrences: [],
       reasons: [{ part: 'CALENDAR', implied: false, text }], previous, next: around.next,
     };
   }
 
-  const kept = around.on.filter(({ excluded }) => !excluded);
   return {
     day: formatDay(asked.dayNumber),
     happens: kept.length > 0,
@@ -146,21 +150,23 @@ export function explainDay(schedule, dayText) {
 
 export const wallDayOf = ({ wall }) => Math.floor(wall / SECONDS_PER_DAY);
 
-/** Occurrences on a day, and the nearest ones that really happen on either side. */
+/**
+ * Occurrences on a day, and the nearest ones that really happen on either side.
+ * `last` is the occurrence that used up COUNT, if that came before the search ended.
+ */
 function occurrencesAround(schedule, dayNumber) {
   const on = [];
   let previous = null;
-  let lastNumber = null;
+  let last = null;
   for (const occurrence of walk(schedule, periodToStartFrom(schedule, dayNumber))) {
     const day = wallDayOf(occurrence);
-    lastNumber = occurrence.number;
+    if (occurrence.number !== null && occurrence.number === schedule.rule.count) last = occurrence;
     if (day === dayNumber) on.push(occurrence);
     if (occurrence.excluded) continue;
     if (day < dayNumber) previous = occurrence;
-    if (day > dayNumber) return { on, previous, next: occurrence, isUsedUp: false };
+    if (day > dayNumber) return { on, previous, next: occurrence, last: null };
   }
-  const isUsedUp = schedule.rule.count !== null && lastNumber === schedule.rule.count;
-  return { on, previous, next: null, isUsedUp };
+  return { on, previous, next: null, last };
 }
 
 /**
@@ -174,7 +180,7 @@ export function periodToStartFrom(schedule, dayNumber) {
   const nearest = Math.floor(periodIndexOf(schedule, lastDay) / interval) * interval;
   const furthest = nearest - longestPossibleSilence(schedule.rule) * interval;
   for (let index = nearest; index > Math.max(0, furthest); index -= interval) {
-    const hasEarlier = candidateOccurrences(schedule, index).some(
+    const hasEarlier = occurrencesIn(schedule, index).some(
       (occurrence) =>
         !occurrence.excluded &&
         wallDayOf(occurrence) < dayNumber &&
@@ -186,50 +192,79 @@ export function periodToStartFrom(schedule, dayNumber) {
   return 0;
 }
 
-function candidateOccurrences(schedule, index) {
-  const candidates = candidatesIn(schedule, index);
-  return candidates
-    .filter((_, i) => isPicked(schedule.rule, i + 1, candidates.length))
-    .map((wall) => toOccurrence(schedule, wall));
+/**
+ * Every condition that keeps the day out of the schedule, not just the first.
+ *
+ * If the rule turns the whole day away, the reasons are about the day. If it
+ * does not, each planned time of the day is looked at on its own, because one
+ * can be too early while another is dropped by BYSETPOS.
+ */
+function reasonsAgainst(schedule, dayNumber, around) {
+  const { rule } = schedule;
+  const toReason = ([part, text]) => ({ part, implied: rule.implied.has(part), text });
+  const planned = timesOfDay(schedule).map((time) =>
+    toOccurrence(schedule, dayNumber * SECONDS_PER_DAY + time),
+  );
+  const againstDay = reasonsAgainstDay(schedule, dayNumber);
+
+  if (againstDay.length > 0) {
+    const outside = outsideReason(schedule, planned, around.last);
+    return [...(outside ? [outside] : []), ...againstDay].map(toReason);
+  }
+  return reasonsAgainstTimes(schedule, dayNumber, planned, around).map(toReason);
 }
 
-/** Every condition that keeps the day out of the schedule, not just the first. */
-function reasonsAgainst(schedule, dayNumber, around) {
-  const { start, rule } = schedule;
-  const reasons = [];
-  const add = (part, text) => reasons.push({ part, implied: rule.implied.has(part), text });
-
+/** The rule parts that turn the whole day away. */
+function reasonsAgainstDay(schedule, dayNumber) {
+  const { rule } = schedule;
   const date = describeDay(dayNumber);
-  const planned = timesOfDay(schedule).map((time) => toOccurrence(schedule, dayNumber * SECONDS_PER_DAY + time));
-
-  if (planned.every(({ key }) => key < start.key)) {
-    add('DTSTART', `The schedule starts later, on ${formatMoment(start.day * SECONDS_PER_DAY + start.second, start)}.`);
-  } else if (rule.until !== null && planned.every(({ key }) => key > rule.until)) {
-    const zoneNote = start.form === 'zoned' ? ' UTC' : '';
-    add('UNTIL', `The schedule ended before that. UNTIL is ${formatMoment(rule.until, start)}${zoneNote}.`);
-  } else if (around.isUsedUp && around.on.length === 0) {
-    add('COUNT', `The schedule was already over. COUNT stops it after ${plural(rule.count, 'occurrence')}.`);
-  }
-
   const periodIndex = periodIndexOf(schedule, dayNumber);
-  const isOffPeriod = periodIndex >= 0 && periodIndex % rule.interval !== 0;
-  if (isOffPeriod) add('INTERVAL', intervalText(schedule, periodIndex));
-
-  const rejecting = rejectingFilters(rule, date);
-  for (const { part } of rejecting) add(part, FILTER_TEXT[part](rule, date));
-
-  if (rejecting.length === 0 && !isOffPeriod && periodIndex >= 0) {
-    const text = setPositionText(schedule, periodIndex, dayNumber);
-    if (text) add('BYSETPOS', text);
-  }
-  if (around.on.length > 0) {
-    add('EXDATE', `The rule covers this day, but EXDATE removes it.`);
-  }
-  if (reasons.length === 0) {
-    // The rule accepts the day and nothing removed it, so the clock did.
-    add('TZID', `Clocks in ${start.zone} skipped the planned time, which moved it to ${formatSeconds(planned[0].wall).replace('T', ' ')}.`);
+  const reasons = rejectingFilters(rule, date).map(({ part }) => [part, FILTER_TEXT[part](rule, date)]);
+  if (periodIndex >= 0 && periodIndex % rule.interval !== 0) {
+    reasons.unshift(['INTERVAL', intervalText(schedule, periodIndex)]);
   }
   return reasons;
+}
+
+/** Whether all the given occurrences are before the start or after the end. */
+function outsideReason({ start, rule }, occurrences, last) {
+  const all = (test) => occurrences.every(({ key }) => test(key));
+  if (all((key) => key < start.key)) {
+    return ['DTSTART', `The schedule starts later, on ${formatMoment(start.day * SECONDS_PER_DAY + start.second, start)}.`];
+  }
+  if (rule.until !== null && all((key) => key > rule.until)) {
+    const zoneNote = start.form === 'zoned' ? ' UTC' : '';
+    return ['UNTIL', `The schedule ended before that. UNTIL is ${formatMoment(rule.until, start)}${zoneNote}.`];
+  }
+  if (last !== null && all((key) => key > last.key)) {
+    return ['COUNT', `The schedule was already over. COUNT stops it after ${plural(rule.count, 'occurrence')}.`];
+  }
+  return null;
+}
+
+/** Why each time planned for a day the rule accepts still does not happen. */
+function reasonsAgainstTimes(schedule, dayNumber, planned, around) {
+  const { start } = schedule;
+  const positions = unpickedPositions(schedule, dayNumber);
+  const byText = new Map();
+  for (const occurrence of planned) {
+    const reasons = [outsideReason(schedule, [occurrence], around.last), positions.get(occurrence.plannedWall)];
+    if (occurrence.excluded) reasons.push(['EXDATE', 'The rule covers this day, but EXDATE removes it.']);
+    if (!reasons.some(Boolean)) {
+      // The rule accepts this time and nothing removed it, so the clock did.
+      const landed = formatSeconds(occurrence.wall).replace('T', ' ');
+      reasons.push(['TZID', `Clocks in ${start.zone} skipped the planned time, which moved it to ${landed}.`]);
+    }
+    for (const [part, text] of reasons.filter(Boolean)) {
+      const times = byText.get(text)?.times ?? [];
+      byText.set(text, { part, times: [...times, occurrence.plannedWall] });
+    }
+  }
+  return [...byText].map(([text, { part, times }]) => {
+    if (times.length === planned.length) return [part, text];
+    const clock = times.map((wall) => formatTime(wall - dayNumber * SECONDS_PER_DAY));
+    return [part, `Planned for ${clock.join(', ')}: ${text}`];
+  });
 }
 
 function intervalText(schedule, periodIndex) {
@@ -255,18 +290,23 @@ export function periodLabel(schedule, index) {
   }
 }
 
-/** Explains BYSETPOS if it passed over every time on this day, else returns null. */
-function setPositionText(schedule, periodIndex, dayNumber) {
+/** The times of a day that BYSETPOS passes over, each with its reason. */
+function unpickedPositions(schedule, dayNumber) {
   const { rule } = schedule;
-  if (rule.BYSETPOS.length === 0) return null;
+  const unpicked = new Map();
+  const periodIndex = periodIndexOf(schedule, dayNumber);
+  if (rule.BYSETPOS.length === 0 || periodIndex < 0) return unpicked;
   const candidates = candidatesIn(schedule, periodIndex);
-  const positions = candidates
-    .map((wall, i) => ({ day: Math.floor(wall / SECONDS_PER_DAY), position: i + 1 }))
-    .filter(({ day }) => day === dayNumber)
-    .map((entry) => entry.position);
-  if (positions.some((value) => isPicked(rule, value, candidates.length))) return null;
-  const unit = PERIOD_NAMES[rule.freq];
-  return `It is match ${joinWords(positions.map(String))} of ${candidates.length} in this ${unit}. BYSETPOS keeps only the ${joinWords(rule.BYSETPOS.map(position))}.`;
+  const kept = `BYSETPOS keeps only the ${joinWords(rule.BYSETPOS.map(position))}.`;
+  const matches = [];
+  candidates.forEach((wall, i) => {
+    if (Math.floor(wall / SECONDS_PER_DAY) !== dayNumber || isPicked(rule, i + 1, candidates.length)) return;
+    matches.push(i + 1);
+    unpicked.set(wall, null);
+  });
+  const text = `It is match ${joinWords(matches.map(String))} of ${candidates.length} in this ${PERIOD_NAMES[rule.freq]}. ${kept}`;
+  for (const wall of unpicked.keys()) unpicked.set(wall, ['BYSETPOS', text]);
+  return unpicked;
 }
 
 /** A moment in the form the schedule uses: a date, or a date with a time. */
@@ -274,6 +314,14 @@ export function formatMoment(wall, start) {
   const day = Math.floor(wall / SECONDS_PER_DAY);
   const date = `${WEEKDAYS[weekdayOf(day)]} ${formatDay(day)}`;
   return start.form === 'date' ? date : `${date} ${formatTime(wall - day * SECONDS_PER_DAY)}`;
+}
+
+/** The day a schedule ends, or null if it goes on or never happens. */
+function lastDayOf(schedule) {
+  const { count, until } = schedule.rule;
+  if (until !== null) return Math.floor(until / SECONDS_PER_DAY);
+  if (count === null) return null;
+  return wallDayOf([...walk(schedule)].at(-1) ?? { wall: Infinity });
 }
 
 /**
@@ -284,16 +332,17 @@ export function formatMoment(wall, start) {
 export function findGaps(schedule, periods) {
   const { rule, start } = schedule;
   if (rule.freq !== 'MONTHLY' && rule.freq !== 'YEARLY') return [];
+  const end = lastDayOf(schedule);
   const gaps = [];
   for (let checked = 0; checked < periods; checked += 1) {
     const index = checked * rule.interval;
     const { first, last } = periodAt(schedule, index);
     const date = describeDay(first);
     if (date.year > MAX_YEAR) break;
-    if (rule.until !== null && first * SECONDS_PER_DAY > rule.until) break;
+    if (end !== null && first > end) break;
     const isLeftOut = rule.freq === 'MONTHLY' && rule.BYMONTH.length > 0 && !rule.BYMONTH.includes(date.month);
     const isBeforeStart = last <= start.day;
-    if (!isLeftOut && !isBeforeStart && candidateOccurrences(schedule, index).length === 0) {
+    if (!isLeftOut && !isBeforeStart && occurrencesIn(schedule, index).length === 0) {
       gaps.push({ label: periodLabel(schedule, index), lastDay: formatDay(last) });
     }
   }

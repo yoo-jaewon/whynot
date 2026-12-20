@@ -94,6 +94,17 @@ function printList(schedule, limit, asJson) {
   return 0;
 }
 
+function readStandardInput(positionals) {
+  if (positionals.length > 1) {
+    throw new RuleError('bad-argument', 'Use - alone, or give the lines as arguments, not both.');
+  }
+  try {
+    return readFileSync(0, 'utf8');
+  } catch (error) {
+    throw new RuleError('unreadable', `Cannot read standard input (${error.code}).`);
+  }
+}
+
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -112,7 +123,7 @@ function main() {
   if (limit < 1 || limit > MAX_LISTED) {
     throw new RuleError('bad-limit', `--limit must be a whole number from 1 to ${MAX_LISTED}.`);
   }
-  const text = positionals[0] === '-' ? readFileSync(0, 'utf8') : positionals.join('\n');
+  const text = positionals.includes('-') ? readStandardInput(positionals) : positionals.join('\n');
   const schedule = parseSchedule(text);
   return values.on === undefined
     ? printList(schedule, limit, values.json)

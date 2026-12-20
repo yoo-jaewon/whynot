@@ -60,3 +60,41 @@ export function randomSchedule(random) {
   else if (random.chance(0.2)) parts.push(`UNTIL=${year + random.int(1, 5)}${date()}`);
   return `DTSTART:${year}${date()}\nRRULE:${[...parts, ...dayParts].join(';')}`;
 }
+
+const ZONES = ['America/New_York', 'America/Nuuk', 'Australia/Lord_Howe', 'Asia/Seoul', 'Pacific/Apia'];
+
+/**
+ * A random schedule with times: in a zone, in UTC or floating, often several
+ * times a day, and sometimes with a few of its own occurrences removed.
+ */
+export function randomTimedSchedule(random) {
+  const [startLine, ruleLine] = randomSchedule(random).split('\n');
+  const form = random.pick(['zoned', 'zoned', 'utc', 'floating']);
+  const suffix = form === 'utc' ? 'Z' : '';
+  const untilSuffix = form === 'floating' ? '' : 'Z';
+  const time = () => `T${String(random.pick([0, 2, 8, 12, 23])).padStart(2, '0')}${random.pick(['00', '30'])}00`;
+  const param = form === 'zoned' ? `;TZID=${random.pick(ZONES)}` : '';
+  const start = startLine.replace('DTSTART:', `DTSTART${param}:`) + time() + suffix;
+  let rule = ruleLine.replace(/UNTIL=\d{8}/, (until) => until + time() + untilSuffix);
+  if (random.chance(0.6)) rule += `;BYHOUR=${random.some([0, 2, 8, 12, 23], 3)}`;
+  if (random.chance(0.2)) rule += ';BYMINUTE=0,30';
+  const text = `${start}\n${rule}`;
+  if (random.chance(0.6)) return text;
+  const removed = listOccurrences(parseSchedule(text), 12).filter(() => random.chance(0.4));
+  if (removed.length === 0) return text;
+  const exdates = removed.map(({ key }) => formatSeconds(key).replace(/[-:]/g, '') + untilSuffix);
+  return `${text}\nEXDATE:${exdates}`;
+}
+
+// WHYNOT_EFFORT=3 npm test tries three times as many.
+export const EFFORT = Number(process.env.WHYNOT_EFFORT ?? 1);
+
+export function forRandomSchedules(seed, cases, check, make = randomSchedule) {
+  const random = randomFrom(seed);
+  for (let i = 0; i < Math.ceil(cases * EFFORT); i += 1) {
+    const text = make(random);
+    check(text, parseSchedule(text), random);
+  }
+}
+
+export const ALL_MONTHS = range(1, 12);

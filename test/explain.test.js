@@ -18,8 +18,8 @@ const SINGLE_REASONS = [
   ['INTERVAL', allDay('20270104', 'FREQ=MONTHLY;INTERVAL=6'), '2027-12-04', 'The rule runs every 6 months and this month is off. The nearest months that are on: July 2027 and January 2028.'],
   ['INTERVAL', allDay('20270104', 'FREQ=YEARLY;INTERVAL=4'), '2030-01-04', 'The rule runs every 4 years and this year is off. The nearest years that are on: 2027 and 2031.'],
   ['BYMONTH', allDay('20270104', 'FREQ=DAILY;BYMONTH=1,2,3'), '2027-04-01', 'It is in April. The rule only covers January, February or March.'],
-  ['BYWEEKNO', allDay('20270104', 'FREQ=YEARLY;BYWEEKNO=2,-1;BYDAY=MO'), '2027-01-25', 'It is in week 4 of 52. The rule wants week last or 2nd.'],
-  ['BYYEARDAY', allDay('20270101', 'FREQ=YEARLY;BYYEARDAY=1,100'), '2027-04-11', 'It is day 101 of 365. The rule wants day 1st or 100th of the year.'],
+  ['BYWEEKNO', allDay('20270104', 'FREQ=YEARLY;BYWEEKNO=2,-1;BYDAY=MO'), '2027-01-25', 'It is in week 4 of 52. The rule wants the last week or week 2.'],
+  ['BYYEARDAY', allDay('20270101', 'FREQ=YEARLY;BYYEARDAY=1,100'), '2027-04-11', 'It is day 101 of 365. The rule wants day 1 or day 100 of the year.'],
   ['BYMONTHDAY', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=22,23'), '2027-02-21', 'It is the 21st. The rule wants the 22nd or 23rd.'],
   ['BYMONTHDAY', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=-2'), '2027-02-28', 'It is the 28th. The rule wants the 2nd last day.'],
   ['BYMONTHDAY', allDay('20270131', 'FREQ=MONTHLY'), '2027-02-28', 'February 2027 has only 28 days. The rule wants the 31st.'],
@@ -77,6 +77,39 @@ test('looks back over gaps of many years', () => {
   assert.equal(dayOf(result.next), '1904-02-29', '1900 was not a leap year');
 });
 
+test('when times of one day fail for different reasons, each is named', () => {
+  const reasons = (rule, day) =>
+    ask(`DTSTART:20270104T100000\nRRULE:${rule}`, day).reasons.map(({ part, text }) => [part, text]);
+  assert.deepEqual(reasons('FREQ=DAILY;BYHOUR=8,12;BYSETPOS=1', '2027-01-04'), [
+    ['DTSTART', 'Planned for 08:00:00: The schedule starts later, on MO 2027-01-04 10:00:00.'],
+    ['BYSETPOS', 'Planned for 12:00:00: It is match 2 of 2 in this day. BYSETPOS keeps only the 1st.'],
+  ]);
+  assert.deepEqual(reasons('FREQ=DAILY;BYHOUR=8,12;BYSETPOS=-1;UNTIL=20270106T100000', '2027-01-06'), [
+    ['BYSETPOS', 'Planned for 08:00:00: It is match 1 of 2 in this day. BYSETPOS keeps only the last.'],
+    ['UNTIL', 'Planned for 12:00:00: The schedule ended before that. UNTIL is WE 2027-01-06 10:00:00.'],
+  ]);
+});
+
+test('a clock change is reported with the time that moved', () => {
+  // Nuuk goes from 22:59 to midnight on 27 March 2027.
+  const { reasons } = ask('DTSTART;TZID=America/Nuuk:20270327T100000\nRRULE:FREQ=DAILY;BYHOUR=8,23;BYMINUTE=30', '2027-03-27');
+  assert.deepEqual(reasons.map(({ part, text }) => [part, text]), [
+    ['DTSTART', 'Planned for 08:30:00: The schedule starts later, on SA 2027-03-27 10:00:00.'],
+    ['TZID', 'Planned for 23:30:00: Clocks in America/Nuuk skipped the planned time, which moved it to 2027-03-28 00:30:00.'],
+  ]);
+});
+
+test('COUNT is not blamed while an occurrence removed by EXDATE is still to come', () => {
+  const result = ask(allDay('20270104', 'FREQ=WEEKLY;COUNT=3', 'EXDATE:20270118'), '2027-01-13');
+  assert.deepEqual(parts(result), ['BYDAY']);
+});
+
+test('asking about 30 February passes over an EXDATE on the 28th', () => {
+  const result = ask(allDay('20270101', 'FREQ=DAILY', 'EXDATE:20270228'), '2027-02-30');
+  assert.equal(dayOf(result.previous), '2027-02-27');
+  assert.equal(dayOf(result.next), '2027-03-01');
+});
+
 test('COUNT is not blamed for a rule that never happened at all', () => {
   const result = ask(allDay('20270101', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5'), '2027-02-28');
   assert.deepEqual(parts(result), ['BYMONTHDAY']);
@@ -111,6 +144,8 @@ test('gaps are the months a rule skips without saying so', () => {
   assert.deepEqual(gaps('FREQ=MONTHLY;BYMONTHDAY=-1'), []);
   assert.deepEqual(gaps('FREQ=MONTHLY;BYMONTH=1,2,3;BYMONTHDAY=31'), ['February 2027'], 'April is left out on purpose');
   assert.deepEqual(gaps('FREQ=MONTHLY;UNTIL=20270430'), ['February 2027', 'April 2027']);
+  assert.deepEqual(gaps('FREQ=MONTHLY;COUNT=2'), ['February 2027'], 'nothing is skipped after the end');
+  assert.deepEqual(gaps('FREQ=MONTHLY;COUNT=1'), []);
   assert.deepEqual(gaps('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', 4), ['2027', '2029', '2030']);
   assert.deepEqual(gaps('FREQ=DAILY'), []);
 });

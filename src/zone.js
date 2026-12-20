@@ -62,6 +62,22 @@ export function offsetAt(zone, instant) {
   return wall - instant;
 }
 
+// Enough for decades of daily events, small enough to never matter for memory.
+const MAX_CACHED_DAYS = 20_000;
+const offsetsAtMidnight = new Map();
+
+/** Offset at midnight UTC. Cached, because a rule may ask for 96 times on the same day. */
+function offsetAtMidnight(zone, day) {
+  const key = `${zone} ${day}`;
+  let offset = offsetsAtMidnight.get(key);
+  if (offset === undefined) {
+    offset = offsetAt(zone, day * SECONDS_PER_DAY);
+    if (offsetsAtMidnight.size >= MAX_CACHED_DAYS) offsetsAtMidnight.clear();
+    offsetsAtMidnight.set(key, offset);
+  }
+  return offset;
+}
+
 /**
  * Finds the instant a wall clock time refers to.
  *
@@ -74,9 +90,11 @@ export function offsetAt(zone, instant) {
  */
 export function wallToInstant(zone, wall) {
   // No zone is more than a day from UTC, so these two offsets are the ones in
-  // force on either side of any jump near this wall time.
-  const before = offsetAt(zone, wall - SECONDS_PER_DAY);
-  const after = offsetAt(zone, wall + SECONDS_PER_DAY);
+  // force on either side of any jump near this wall time. zones.test.js checks
+  // that no zone jumps twice within the days between them.
+  const day = Math.floor(wall / SECONDS_PER_DAY);
+  const before = offsetAtMidnight(zone, day - 1);
+  const after = offsetAtMidnight(zone, day + 2);
   if (before === after) return { instant: wall - before, clock: 'normal' };
 
   const candidates = [wall - before, wall - after].filter(

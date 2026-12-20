@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { closeSync, openSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const program = fileURLToPath(new URL('../bin/whynot.js', import.meta.url));
 
 function whynot(args, input = '') {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [program, ...args], { input, encoding: 'utf8' });
+  const { status, stdout, stderr } = spawnSync(process.execPath, [program, ...args], { input, encoding: 'utf8', timeout: 20_000 });
   return { status, stdout, stderr };
 }
 const MONTHLY = ['DTSTART:20270131', 'RRULE:FREQ=MONTHLY'];
@@ -55,6 +57,7 @@ for (const [what, args] of [
   ['a limit over 1000', [...MONTHLY, '--limit', '1001']],
   ['a day that cannot be read', [...MONTHLY, '--on', 'soon']],
   ['empty standard input', ['-']],
+  ['lines both as arguments and from standard input', ['-', 'EXDATE:20270102']],
 ]) {
   test(`${what} gives exit code 2, one line on stderr and no stack trace`, () => {
     const { status, stdout, stderr } = whynot(args);
@@ -63,6 +66,14 @@ for (const [what, args] of [
     assert.match(stderr, /^error: [^\n]+\n$/);
   });
 }
+
+test('standard input that cannot be read gives an error, not a stack trace', { skip: process.platform === 'win32' }, () => {
+  const folder = openSync(tmpdir(), 'r');
+  const { status, stderr } = spawnSync(process.execPath, [program, '-'], { stdio: [folder, 'pipe', 'pipe'], encoding: 'utf8' });
+  closeSync(folder);
+  assert.equal(status, 2);
+  assert.match(stderr, /^error: Cannot read standard input \(EISDIR\)\.\n$/);
+});
 
 test('shows help without arguments and with --help', () => {
   assert.equal(whynot([]).status, 2);

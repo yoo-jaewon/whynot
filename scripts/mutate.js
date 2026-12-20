@@ -2,6 +2,8 @@
  * Mutation testing: breaks the program on purpose, one small change at a time,
  * and checks that the tests notice. A change nobody notices is a missing test.
  *
+ * Needs macOS or Linux, because it stops whole process groups.
+ *
  *   npm run mutate            every mutation, a few minutes
  *   npm run mutate -- zone    only files whose name contains "zone"
  */
@@ -57,23 +59,41 @@ function findMutants(file) {
   );
 }
 
-function testsFail(folder, files, timeout) {
+/** Runs one test file. Answers 'pass', 'fail' or 'timeout'. */
+function runTest(folder, file, timeout) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--test', ...files], {
+    const child = spawn(process.execPath, ['--test', file], {
       cwd: folder,
       stdio: 'ignore',
       env: { ...process.env, WHYNOT_EFFORT: '0.3' },
+      detached: true,
     });
-    // A mutant that loops forever has been noticed too.
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
+    let isTimeout = false;
+    const timer = setTimeout(() => {
+      isTimeout = true;
+      // The whole group: a test file stuck in a loop would outlive its parent
+      // and slow down every mutant after it.
+      process.kill(-child.pid, 'SIGKILL');
+    }, timeout);
     child.on('exit', (code) => {
       clearTimeout(timer);
-      resolve(code !== 0);
+      if (isTimeout) resolve('timeout');
+      else resolve(code === 0 ? 'pass' : 'fail');
     });
   });
 }
 
-const SLOW = ['dateutil.test.js', 'properties.test.js'];
+/** Runs test files one by one and stops at the first that does not pass. */
+async function runTests(folder, files, timeout) {
+  let outcome = 'pass';
+  for (const file of files) {
+    outcome = await runTest(folder, file, timeout);
+    if (outcome !== 'pass') break;
+  }
+  return outcome;
+}
+
+const SLOW = ['properties-timed.test.js', 'properties.test.js', 'dateutil.test.js'];
 const testFiles = readdirSync(join(ROOT, 'test')).filter((name) => name.endsWith('.test.js'));
 const inTest = (names) => names.map((name) => join('test', name));
 // The README is about the program as it is, so its test is left out here.
@@ -81,33 +101,55 @@ const quick = inTest(testFiles.filter((name) => !SLOW.includes(name) && name !==
 
 const filter = process.argv[2] ?? '';
 const mutants = FILES.filter((file) => file.includes(filter)).flatMap(findMutants);
-const survivors = [];
+const outcomes = { fail: [], timeout: [], pass: [] };
 let next = 0;
 
-async function work() {
+function copyProject() {
   const folder = mkdtempSync(join(tmpdir(), 'whynot-mutant-'));
   for (const name of ['src', 'test', 'support', 'bin', 'package.json']) {
     cpSync(join(ROOT, name), join(folder, name), { recursive: true });
   }
+  return folder;
+}
+
+/** If the untouched copy failed, every mutant would count as caught. */
+async function assertCopyPasses() {
+  const folder = copyProject();
+  const result = await runTests(folder, [...quick, ...inTest(SLOW)], SLOW_TIMEOUT_MS);
+  rmSync(folder, { recursive: true });
+  if (result !== 'pass') throw new Error(`Without any mutation the tests give: ${result}. Fix that first.`);
+}
+
+async function work() {
+  const folder = copyProject();
   while (next < mutants.length) {
     const mutant = mutants[next];
     next += 1;
     const target = join(folder, 'src', mutant.file);
     const original = readFileSync(target, 'utf8');
     writeFileSync(target, mutant.source);
-    const isCaught = 
-      (await testsFail(folder, quick, QUICK_TIMEOUT_MS)) ||
-      (await testsFail(folder, inTest(SLOW), SLOW_TIMEOUT_MS));
+    // The file named after the source is the one most likely to notice.
+    const ownTest = join('test', mutant.file.replace('.js', '.test.js'));
+    const ordered = [...quick].sort((a, b) => (b === ownTest) - (a === ownTest));
+    let outcome = await runTests(folder, ordered, QUICK_TIMEOUT_MS);
+    if (outcome === 'pass') outcome = await runTests(folder, inTest(SLOW), SLOW_TIMEOUT_MS);
     writeFileSync(target, original);
-    if (!isCaught) survivors.push(mutant);
+    outcomes[outcome].push(mutant);
     process.stderr.write(`\r${next} of ${mutants.length}`);
   }
   rmSync(folder, { recursive: true });
 }
 
+await assertCopyPasses();
 await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 3)) }, work));
 
-survivors.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-for (const { file, line, change, code } of survivors) console.log(`survived: src/${file}:${line}  ${change}\n    ${code}`);
-const caught = mutants.length - survivors.length;
-console.log(`${caught} of ${mutants.length} mutants caught (${((100 * caught) / mutants.length).toFixed(1)}%)`);
+const print = (title, list) => {
+  list.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  for (const { file, line, change, code } of list) console.log(`${title}: src/${file}:${line}  ${change}\n    ${code}`);
+};
+print('timed out', outcomes.timeout);
+print('survived', outcomes.pass);
+console.log(
+  `${mutants.length} mutants: ${outcomes.fail.length} failed a test, ` +
+    `${outcomes.timeout.length} timed out, ${outcomes.pass.length} survived`,
+);

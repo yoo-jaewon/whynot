@@ -18,6 +18,13 @@ const REPAIRS = [
   ['a BYSETPOS pick', allDay('20270101', 'FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=1'), '2027-01-11', 'FREQ=MONTHLY;BYSETPOS=1,3;BYDAY=MO,TU'],
   ['UNTIL', allDay('20270101', 'FREQ=DAILY;UNTIL=20270105'), '2027-01-09', 'FREQ=DAILY;UNTIL=20270109'],
   ['COUNT', allDay('20270101', 'FREQ=DAILY;COUNT=2'), '2027-01-09', 'FREQ=DAILY;COUNT=9'],
+  ['a list that counts from the end', allDay('20270129', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1'), '2027-03-30', 'FREQ=MONTHLY;BYSETPOS=-2,-1;BYDAY=MO,TU,WE,TH,FR'],
+  ['a weekday counted from the end', allDay('20270101', 'FREQ=MONTHLY;BYDAY=-1FR'), '2027-02-22', 'FREQ=MONTHLY;BYDAY=-1MO,-1FR'],
+  ['a day counted from the end', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=-1'), '2027-02-27', 'FREQ=MONTHLY;BYMONTHDAY=-2,-1'],
+  ['a week counted from the end', allDay('20270101', 'FREQ=YEARLY;BYWEEKNO=-1;BYDAY=MO'), '2027-12-20', 'FREQ=YEARLY;BYWEEKNO=-2,-1;BYDAY=MO'],
+  ['a day of the year counted from the end', allDay('20270101', 'FREQ=YEARLY;BYYEARDAY=-1'), '2027-12-30', 'FREQ=YEARLY;BYYEARDAY=-2,-1'],
+  ['a weekday without pushing others out of COUNT', allDay('20270104', 'FREQ=WEEKLY;COUNT=10'), '2027-01-13', 'FREQ=WEEKLY;COUNT=19;BYDAY=MO,WE'],
+  ['the month end without pushing others out of COUNT', allDay('20270131', 'FREQ=MONTHLY;COUNT=3'), '2027-02-28', 'FREQ=MONTHLY;COUNT=5;BYMONTHDAY=28,29,30,31;BYSETPOS=-1'],
   ['COUNT used up by another fix', allDay('20270104', 'FREQ=WEEKLY;COUNT=2'), '2027-01-19', 'FREQ=WEEKLY;COUNT=6;BYDAY=MO,TU'],
 ];
 
@@ -75,6 +82,7 @@ test('offers nothing when an edit would make it another schedule', () => {
 
 test('offers nothing when the day is already there', () => {
   assert.equal(repair(allDay('20270104', 'FREQ=WEEKLY'), '2027-01-11'), null);
+  assert.equal(repair(allDay('20270101', 'FREQ=DAILY'), '2027-02-30'), null, 'the 28th already happens');
 });
 
 test('offers nothing when it would need a COUNT over the limit', () => {

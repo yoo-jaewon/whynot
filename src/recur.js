@@ -195,7 +195,8 @@ export function toOccurrence({ start, exdates }, plannedWall) {
   return { key: instant, wall, plannedWall, clock, excluded: exdates.includes(instant) };
 }
 
-function occurrencesIn(schedule, index) {
+/** Occurrences one period plans, in planned order, whatever DTSTART, UNTIL or COUNT say. */
+export function occurrencesIn(schedule, index) {
   const candidates = candidatesIn(schedule, index);
   return candidates
     .filter((_, i) => isPicked(schedule.rule, i + 1, candidates.length))

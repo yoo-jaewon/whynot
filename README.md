@@ -18,7 +18,7 @@ Node.js 20 or newer. There is nothing to install.
 ```
 git clone https://github.com/yoo-jaewon/whynot.git
 cd whynot
-npm test          # every test, about 20 seconds
+npm test          # every test, about half a minute
 npm run demo      # the web page, at http://localhost:8642
 ```
 
@@ -93,7 +93,8 @@ The decisions that matter:
 | --- | --- |
 | `rfc5545.test.js` | The day-level examples printed in RFC 5545 |
 | `dateutil.test.js` | Random schedules compared with answers recorded from python-dateutil, an independent implementation |
-| `properties.test.js` | Statements that must hold for any schedule: explanation and list agree on every day, each reason is a real cause, each repair works and reports all its side effects, damaged input never crashes, slow rules stay under two seconds |
+| `properties.test.js` | Statements that must hold for any schedule: explanation and list agree on every day, each reason is a real cause, each repair works and reports all its side effects, damaged input never crashes, the slowest known rules are explained and repaired within two seconds |
+| `properties-timed.test.js` | The same with times, time zones and `EXDATE`, and that the reasons are complete: take away the conditions they name and the day happens |
 | `parse.test.js` | Each kind of wrong input, with the error it must give |
 | `zones.test.js` | Clock changes: skipped, repeated and moved times, half-hour jumps, the day Samoa skipped, every zone the runtime knows |
 | `explain.test.js`, `repair.test.js` | The exact text of each reason, and each kind of repair |
@@ -104,7 +105,8 @@ The tests are tested too. `npm run mutate` breaks the source one small change at
 that a test fails. MUTATION_RESULT
 
 The random tests earned their place. They found that a question about a day long after `UNTIL`
-got the wrong previous occurrence. The fix has its own test in `explain.test.js`.
+got the wrong previous occurrence, and that a reason went missing when a time was both before
+`DTSTART` and passed over by `BYSETPOS`. Both are fixed and tested.
 
 ## Edge cases covered
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { explainDay, listOccurrences, parseSchedule } from '../src/index.js';
 import { formatSeconds } from '../src/calendar.js';
-import { wallToInstant } from '../src/zone.js';
+import { offsetAt, wallToInstant } from '../src/zone.js';
 
 function zoned(zone, start, rule, limit = 10, extra = '') {
   return listOccurrences(parseSchedule(`DTSTART;TZID=${zone}:${start}\nRRULE:${rule}${extra}`), limit);
@@ -97,6 +97,22 @@ test('every zone maps a wall time to the moment its clocks show that time', () =
       const { instant, clock } = wallToInstant(zone, Date.parse(`${text}Z`) / 1000);
       assert.equal(format.format(instant * 1000), text.replace('T', ' '), zone);
       assert.equal(clock, 'normal', zone);
+    }
+  }
+});
+
+test('no zone changes its clocks twice within three days, which wallToInstant relies on', () => {
+  const DAY = 86400;
+  for (const zone of Intl.supportedValuesOf('timeZone')) {
+    // Looking every second day, so changes seen 6 days apart are more than 4 apart.
+    let lastChange = -Infinity;
+    let offset = offsetAt(zone, Date.UTC(1970, 0, 1) / 1000);
+    for (let day = 0; day < 366 * 70; day += 2) {
+      const now = offsetAt(zone, day * DAY);
+      if (now === offset) continue;
+      assert.ok(day - lastChange > 4, `${zone} near ${formatSeconds(day * DAY)}`);
+      lastChange = day;
+      offset = now;
     }
   }
 });

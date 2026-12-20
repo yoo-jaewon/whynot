@@ -10,6 +10,7 @@ import {
   SECONDS_PER_DAY,
   WEEKDAYS,
   daysInMonth,
+  daysInYear,
   formatDay,
   formatSeconds,
   toDayNumber,
@@ -84,45 +85,50 @@ function withRule(schedule, changes) {
   return { ...schedule, rule: { ...schedule.rule, ...changes, implied } };
 }
 
-const withValue = (schedule, part, value) =>
-  withRule(schedule, { [part]: [...schedule.rule[part], value].sort((a, b) => a - b) });
+/**
+ * Adds a position to a list. A list that counts from the end keeps doing so:
+ * next to "the last workday" belongs "the 2nd last", not "the 22nd".
+ */
+function withPosition(schedule, part, fromStart, total) {
+  const list = schedule.rule[part];
+  const countsFromEnd = list.length > 0 && list.every((value) => value < 0);
+  const value = countsFromEnd ? fromStart - total - 1 : fromStart;
+  return withRule(schedule, { [part]: [...list, value].sort((x, y) => x - y) });
+}
 
 /**
  * One edit per reason. INTERVAL, DTSTART and TZID are missing on purpose:
- * changing those gives a different schedule, not a repaired one.
+ * changing those gives a different schedule, not a repaired one. COUNT is not
+ * here because withCountRestored takes care of it.
  */
 const EDITS = {
-  BYMONTH: (schedule, date) => withValue(schedule, 'BYMONTH', date.month),
-  BYWEEKNO: (schedule, date) =>
-    withValue(schedule, 'BYWEEKNO', weekOf(date.dayNumber, schedule.rule.wkst).week),
-  BYYEARDAY: (schedule, date) => withValue(schedule, 'BYYEARDAY', dayOfYear(date)),
-  BYMONTHDAY: (schedule, date) => withValue(schedule, 'BYMONTHDAY', date.day),
+  BYMONTH: (schedule, date) => withPosition(schedule, 'BYMONTH', date.month, 12),
+  BYWEEKNO(schedule, date) {
+    const { week, weeksInYear } = weekOf(date.dayNumber, schedule.rule.wkst);
+    return withPosition(schedule, 'BYWEEKNO', week, weeksInYear);
+  },
+  BYYEARDAY: (schedule, date) =>
+    withPosition(schedule, 'BYYEARDAY', dayOfYear(date), daysInYear(date.year)),
+  BYMONTHDAY: (schedule, date) =>
+    withPosition(schedule, 'BYMONTHDAY', date.day, daysInMonth(date.year, date.month)),
   BYDAY(schedule, date) {
     const { rule } = schedule;
+    const { fromStart, fromEnd } = weekdayPosition(rule, date);
+    const countsFromEnd = rule.BYDAY.every(({ nth }) => nth < 0);
     const hasPositions = rule.BYDAY.some(({ nth }) => nth !== null);
-    const nth = hasPositions ? weekdayPosition(rule, date).fromStart : null;
-    return withRule(schedule, {
-      BYDAY: [...rule.BYDAY, { nth, weekday: weekdayOf(date.dayNumber) }],
-    });
+    const numbered = countsFromEnd ? fromEnd : fromStart;
+    const entry = { nth: hasPositions ? numbered : null, weekday: weekdayOf(date.dayNumber) };
+    return withRule(schedule, { BYDAY: [...rule.BYDAY, entry] });
   },
   BYSETPOS(schedule, date) {
     const candidates = candidatesIn(schedule, periodIndexOf(schedule, date.dayNumber));
     const index = candidates.findIndex((wall) => wall >= date.dayNumber * SECONDS_PER_DAY);
-    return withValue(schedule, 'BYSETPOS', index + 1);
+    return withPosition(schedule, 'BYSETPOS', index + 1, candidates.length);
   },
   UNTIL(schedule, date) {
     const lastTime = timesOfDay(schedule).at(-1);
     const { key } = toOccurrence(schedule, date.dayNumber * SECONDS_PER_DAY + lastTime);
     return withRule(schedule, { until: key });
-  },
-  COUNT(schedule, date) {
-    let count = 0;
-    for (const occurrence of walk(withRule(schedule, { count: null }))) {
-      if (wallDayOf(occurrence) > date.dayNumber) break;
-      count += 1;
-      if (count > MAX_COUNT) return null;
-    }
-    return withRule(schedule, { count: Math.max(count, schedule.rule.count) });
   },
   EXDATE(schedule, date) {
     const { start, exdates } = schedule;
@@ -144,7 +150,7 @@ function reread(schedule) {
   }
 }
 
-/** Edits away each reason until the day appears. One fix can uncover another, such as COUNT. */
+/** Edits away each reason until the day appears. One fix can uncover another, such as BYSETPOS. */
 function editUntilIncluded(schedule, date) {
   let current = schedule;
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
@@ -193,6 +199,23 @@ export function daysWithin(schedule, first, last) {
   return days;
 }
 
+/**
+ * Puts COUNT back on an edited schedule, raised so that the new days do not push
+ * out the ones that were there. Returns null if that takes a COUNT over the limit.
+ */
+function withCountRestored(original, edited, dayNumber) {
+  const { count } = original.rule;
+  if (count === null) return edited;
+  const lastKey = [...walk(original)].at(-1)?.key ?? -Infinity;
+  let needed = 0;
+  for (const { key, wall } of walk(edited)) {
+    if (key > lastKey && Math.floor(wall / SECONDS_PER_DAY) > dayNumber) break;
+    needed += 1;
+    if (needed > MAX_COUNT) return null;
+  }
+  return reread(withRule(edited, { count: Math.max(count, needed) }));
+}
+
 /** Days within a year either side that the edit adds or removes, apart from the day asked for. */
 function sideEffects(before, after, dayNumber) {
   const range = [dayNumber - COMPARED_DAYS, dayNumber + COMPARED_DAYS];
@@ -213,10 +236,13 @@ export function suggestRepair(schedule, dayText) {
   // For 30 February, the day to rescue is the last day February does have.
   const date = describeDay(toDayNumber(year, month, Math.min(day, daysInMonth(year, month))));
   const dayToAdd = formatDay(date.dayNumber);
+  if (explainDay(schedule, dayToAdd).happens) return null;
 
+  const unlimited = withRule(schedule, { count: null });
   return (
-    [moveToMonthEnd(schedule, date), editUntilIncluded(schedule, date)]
-      .filter((edited) => edited !== null && explainDay(edited, dayToAdd).happens)
+    [moveToMonthEnd(unlimited, date), editUntilIncluded(unlimited, date)]
+      .map((edited) => edited && withCountRestored(schedule, edited, date.dayNumber))
+      .filter((edited) => edited && explainDay(edited, dayToAdd).happens)
       .map((edited) => ({
         rule: formatRule(edited),
         schedule: formatSchedule(edited),
