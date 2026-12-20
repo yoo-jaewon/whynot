@@ -1,0 +1,15 @@
+{
+  "name": "whynot",
+  "version": "1.0.0",
+  "description": "Recurring events that can explain every date they skip.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "bin": { "whynot": "bin/whynot.js" },
+  "exports": "./src/index.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "mutate": "node scripts/mutate.js",
+    "demo": "node scripts/demo.js"
+  }
+}
