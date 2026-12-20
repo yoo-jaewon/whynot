@@ -117,6 +117,12 @@ test('asking about 30 February passes over an EXDATE on the 28th', () => {
   assert.equal(dayOf(result.next), '2027-03-01');
 });
 
+test('a date that does not exist is a reason of its own, not one from DTSTART', () => {
+  assert.deepEqual(ask(allDay('20270131', 'FREQ=MONTHLY'), '2027-02-30').reasons, [
+    { part: 'CALENDAR', implied: false, text: 'February 2027 has only 28 days, so this date does not exist.' },
+  ]);
+});
+
 test('COUNT is not blamed for a rule that never happened at all', () => {
   const result = ask(allDay('20270101', 'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30;COUNT=5'), '2027-02-28');
   assert.deepEqual(parts(result), ['BYMONTHDAY']);
@@ -164,6 +170,7 @@ test('gaps are the months a rule skips without saying so', () => {
   assert.deepEqual(gaps('FREQ=MONTHLY;BYMONTHDAY=-1'), []);
   assert.deepEqual(gaps('FREQ=MONTHLY;BYMONTH=1,2,3;BYMONTHDAY=31'), ['February 2027'], 'April is left out on purpose');
   assert.deepEqual(gaps('FREQ=MONTHLY;UNTIL=20270430'), ['February 2027', 'April 2027']);
+  assert.deepEqual(gaps('FREQ=MONTHLY;UNTIL=20270201'), ['February 2027'], 'a month counts if the schedule reaches its first day');
   assert.deepEqual(gaps('FREQ=MONTHLY;COUNT=2'), ['February 2027'], 'nothing is skipped after the end');
   assert.deepEqual(gaps('FREQ=MONTHLY;COUNT=1'), []);
   assert.deepEqual(gaps('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', 4), ['2027', '2029', '2030']);

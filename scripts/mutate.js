@@ -4,7 +4,7 @@
  *
  * Needs macOS or Linux, because it stops whole process groups.
  *
- *   npm run mutate            every mutation, a few minutes
+ *   npm run mutate            every mutation, 10 to 20 minutes
  *   npm run mutate -- zone    only files whose name contains "zone"
  */
 import { spawn } from 'node:child_process';

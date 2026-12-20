@@ -133,3 +133,43 @@ test('accepts the limits themselves', () => {
   assert.deepEqual(expand(allDay('15830101', 'FREQ=DAILY;COUNT=1')), ['1583-01-01']);
   assert.deepEqual(expand(allDay('20270101', 'FREQ=YEARLY;INTERVAL=100000')), ['2027-01-01']);
 });
+
+test('reads and repeats the seconds of a start time', () => {
+  assert.deepEqual(expand('DTSTART:20270101T091530\nRRULE:FREQ=DAILY;COUNT=2'), ['2027-01-01T09:15:30', '2027-01-02T09:15:30']);
+});
+
+test('the limit on times a day counts seconds too', () => {
+  const rule = (seconds) => timed(`FREQ=DAILY;BYHOUR=1,2,3,4;BYMINUTE=0,10,20,30,40,50;BYSECOND=${seconds}`);
+  assert.equal(parseSchedule(rule('0,1,2,3')).rule.BYSECOND.length, 4, '96 times is allowed');
+  assert.throws(() => parseSchedule(rule('0,1,2,3,4')), /120 times/);
+});
+
+test('BYHOUR, BYMINUTE and BYSECOND are each refused on a date', () => {
+  for (const part of ['BYHOUR', 'BYMINUTE', 'BYSECOND']) {
+    assert.throws(() => parseSchedule(allDay('20270101', `FREQ=DAILY;${part}=1`)), { code: 'bad-combination' }, part);
+  }
+});
+
+test('an UNTIL of the wrong kind says what it must match', () => {
+  assert.throws(() => parseSchedule(zoned('FREQ=DAILY;UNTIL=20270105')), /because DTSTART has a time zone\.$/);
+  assert.throws(() => parseSchedule(timed('FREQ=DAILY;UNTIL=20270105')), /to match DTSTART\.$/);
+});
+
+test('input and quotes are only cut when they are over the limit', () => {
+  const start = 'DTSTART:20270101\nRRULE:FREQ=DAILY';
+  assert.equal(parseSchedule(start + ' '.repeat(20000 - start.length)).rule.freq, 'DAILY');
+  assert.throws(() => parseSchedule(allDay('20270101', `FREQ=${'X'.repeat(60)}`)), new RegExp(`"X{60}"`));
+  assert.throws(() => parseSchedule(allDay('20270101', `FREQ=${'X'.repeat(61)}`)), /"X{57}\.\.\."/);
+});
+
+test('EXDATE has to be the same kind of value as DTSTART, in both directions', () => {
+  const refused = { code: 'exdate-type' };
+  assert.throws(() => parseSchedule(`${zoned('FREQ=DAILY')}\nEXDATE:20270102`), refused, 'a date for a zoned time');
+  assert.throws(() => parseSchedule(`${allDay('20270101', 'FREQ=DAILY')}\nEXDATE:20270102T000000Z`), refused, 'UTC for a date');
+});
+
+test('a year can have a 53rd weekday, from either end', () => {
+  // 2027 starts on a Friday and has 53 of them.
+  assert.deepEqual(expand(allDay('20270101', 'FREQ=YEARLY;BYDAY=53FR'), 1), ['2027-12-31']);
+  assert.deepEqual(expand(allDay('20270101', 'FREQ=YEARLY;BYDAY=-53FR'), 1), ['2027-01-01']);
+});
