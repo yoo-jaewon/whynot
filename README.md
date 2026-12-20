@@ -104,8 +104,8 @@ The decisions that matter:
 The tests are tested too. `npm run mutate` breaks the source one small change at a time and checks
 that a test fails. On 20 December 2026 it made 469 changes: 443 failed a test, 7 ran until the time
 limit, and 19 survived. We read those 19. They are shortcuts and search limits that only save time,
-checks that a later check repeats, and comparisons with a value that cannot occur. The survivors
-before them were real gaps, and each of those now has a test.
+checks that a later check repeats, and comparisons with a value that cannot occur. Earlier
+survivors showed missing tests, which are now written, and conditions that did nothing, which are gone.
 
 The random tests earned their place. They found that a question about a day long after `UNTIL`
 got the wrong previous occurrence, and that a reason went missing when a time was both before
