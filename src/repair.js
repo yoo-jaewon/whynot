@@ -182,7 +182,8 @@ function moveToMonthEnd(schedule, date) {
   return reread(withRule(schedule, { BYMONTHDAY: lastDays, BYSETPOS: [-1] }));
 }
 
-function daysWithin(schedule, first, last) {
+/** The days from `first` to `last` on which something happens. */
+export function daysWithin(schedule, first, last) {
   const days = new Set();
   for (const occurrence of walk(schedule, periodToStartFrom(schedule, first))) {
     const day = wallDayOf(occurrence);

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhyNot: why is there no meeting that day?</title>
+<meta name="description" content="Paste a recurring event, click any day, and see exactly why it is or is not in the schedule.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Why is there no meeting that day?</h1>
+  <p>Paste a recurring event and click any day. WhyNot names every condition that keeps the day out.</p>
+</header>
+<main>
+  <section class="rule" aria-label="Recurring event">
+    <label for="source">Event lines, as in an .ics file</label>
+    <textarea id="source" rows="5" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="problem"></textarea>
+    <p id="problem" class="problem" role="alert" hidden></p>
+    <p class="examples-title" id="examples-title">Try one that surprises people</p>
+    <ul id="examples" class="examples" aria-labelledby="examples-title"></ul>
+    <section id="answer" class="answer" aria-live="polite"></section>
+  </section>
+  <section class="year" aria-label="Year calendar">
+    <div class="year-bar">
+      <button type="button" id="previous-year" aria-label="Previous year">&lsaquo;</button>
+      <h2 id="year-title"></h2>
+      <button type="button" id="next-year" aria-label="Next year">&rsaquo;</button>
+      <p class="legend"><span class="key happens"></span>happens <span class="key added"></span>new after the last edit</p>
+    </div>
+    <div id="months" class="months"></div>
+  </section>
+</main>
+<footer>
+  <a href="https://github.com/yoo-jaewon/whynot">Source, tests and limits on GitHub</a>
+</footer>
+<script type="module" src="main.js"></script>
+</body>
+</html>

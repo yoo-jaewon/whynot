@@ -1,0 +1,89 @@
+:root {
+  --paper: #f3f5f2;
+  --sheet: #ffffff;
+  --ink: #17231e;
+  --soft: #5c6963;
+  --line: #d5dbd6;
+  --happens: #0d6a4d;
+  --added: #b5480f;
+  --problem: #a52a1c;
+  color-scheme: light;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); }
+header, main, footer { max-width: 1240px; margin-inline: auto; padding-inline: 24px; }
+header { padding-block: 32px 24px; }
+h1 { margin: 0; font-size: clamp(1.75rem, 3.6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.025em; text-wrap: balance; }
+header p { margin: 8px 0 0; max-width: 62ch; color: var(--soft); }
+main { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
+footer { padding-block: 32px 48px; }
+a { color: var(--happens); }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+label, .examples-title { display: block; margin: 0 0 8px; font-weight: 600; font-size: 0.9rem; }
+textarea, .suggestion code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+textarea { display: block; width: 100%; padding: 12px; border: 1px solid var(--soft); border-radius: 4px; background: var(--sheet); resize: vertical; }
+textarea[aria-invalid="true"] { border-color: var(--problem); }
+.problem { margin: 8px 0 0; color: var(--problem); font-weight: 600; overflow-wrap: anywhere; }
+.examples-title { margin-top: 16px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.examples button, .suggestion button { padding: 6px 12px; border: 1px solid var(--soft); border-radius: 4px; background: var(--sheet); font-size: 0.875rem; }
+.examples button:hover, .suggestion button:hover { border-color: var(--ink); background: var(--paper); }
+
+.answer { margin-top: 24px; padding-top: 20px; border-top: 2px solid var(--ink); }
+.answer h2 { margin: 0 0 4px; font-size: 1.35rem; line-height: 1.25; letter-spacing: -0.015em; }
+.answer h2 span { white-space: nowrap; }
+.answer h3 { margin: 20px 0 6px; font-size: 0.95rem; }
+.answer p { margin: 6px 0; }
+.reasons { margin: 12px 0 0; padding: 0; list-style: none; }
+.reasons li { padding-block: 10px; border-top: 1px solid var(--line); }
+.reasons b { display: block; font-size: 0.8rem; color: var(--added); }
+.neighbours { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; margin: 16px 0 0; font-variant-numeric: tabular-nums; }
+.neighbours dt { color: var(--soft); }
+.neighbours dd { margin: 0; }
+.neighbours button { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.suggestion code { display: block; margin: 8px 0; padding: 10px 12px; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.year { padding: 20px 24px 28px; background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; }
+.year-bar { display: flex; align-items: center; gap: 12px; }
+.year-bar h2 { margin: 0; font-size: 1.6rem; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.year-bar button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 4px; background: none; font-size: 1.3rem; line-height: 1; }
+.year-bar button:hover:enabled { border-color: var(--ink); }
+.year-bar button:disabled { opacity: 0.35; cursor: default; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 0 auto; font-size: 0.82rem; color: var(--soft); }
+.key { width: 14px; height: 14px; border-radius: 3px; }
+.key:not(:first-child) { margin-left: 10px; }
+.key.happens { background: var(--happens); }
+.key.added { background: var(--added); }
+.months { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 24px 28px; margin-top: 20px; }
+.month h3 { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; font-size: 0.95rem; }
+.month h3 span { font-weight: 400; font-size: 0.82rem; color: var(--added); }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-variant-numeric: tabular-nums; text-align: center; }
+.days i { font-style: normal; font-size: 0.7rem; line-height: 20px; color: var(--soft); }
+.days button { aspect-ratio: 1; min-height: 26px; padding: 0; border: 0; border-radius: 4px; background: none; font-size: 0.8rem; }
+.days button:hover { background: var(--line); }
+.days button.happens { background: var(--happens); color: #fff; font-weight: 700; }
+.days button.added { background: var(--added); }
+.days button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--ink); }
+
+@media (min-width: 861px) {
+  /* Keeps the answer next to the calendar. The padding leaves room for focus rings. */
+  .rule { position: sticky; top: 0; max-height: 100vh; margin: -8px; padding: 8px; overflow-y: auto; }
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  .year { padding: 16px; }
+  .legend { display: none; }
+}
+@media (max-width: 480px) {
+  header, main, footer { padding-inline: 16px; }
+  .months { grid-template-columns: minmax(0, 1fr); }
+  .days button { min-height: 40px; aspect-ratio: auto; font-size: 0.95rem; }
+}
