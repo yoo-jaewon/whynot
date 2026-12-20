@@ -294,9 +294,8 @@ export function periodLabel(schedule, index) {
 function unpickedPositions(schedule, dayNumber) {
   const { rule } = schedule;
   const unpicked = new Map();
-  const periodIndex = periodIndexOf(schedule, dayNumber);
-  if (rule.BYSETPOS.length === 0 || periodIndex < 0) return unpicked;
-  const candidates = candidatesIn(schedule, periodIndex);
+  if (rule.BYSETPOS.length === 0) return unpicked;
+  const candidates = candidatesIn(schedule, periodIndexOf(schedule, dayNumber));
   const kept = `BYSETPOS keeps only the ${joinWords(rule.BYSETPOS.map(position))}.`;
   const matches = [];
   candidates.forEach((wall, i) => {

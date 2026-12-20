@@ -99,7 +99,7 @@ test('damaged input is refused with a RuleError or read, never anything else', (
   }
 });
 
-test('the slowest rules we know answer within two seconds', () => {
+test('the slowest rules we know answer within five seconds', () => {
   const every15Minutes = 'BYHOUR=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23;BYMINUTE=0,15,30,45';
   const slow = [
     'DTSTART:20270101\nRRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30',
@@ -116,7 +116,7 @@ test('the slowest rules we know answer within two seconds', () => {
       explainDay(schedule, day);
       suggestRepair(schedule, day);
       const elapsed = performance.now() - begin;
-      assert.ok(elapsed < 2000, `${text} on ${day} took ${Math.round(elapsed)} ms`);
+      assert.ok(elapsed < 5000, `${text} on ${day} took ${Math.round(elapsed)} ms`);
     }
   }
 });

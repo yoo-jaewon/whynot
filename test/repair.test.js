@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { explainDay, formatSchedule, parseSchedule, suggestRepair } from '../src/index.js';
+import { formatDay, toDayNumber } from '../src/calendar.js';
+import { daysWithin } from '../src/repair.js';
 import { allDay, expand } from '../support/helpers.js';
 
 const repair = (text, day) => suggestRepair(parseSchedule(text), day);
@@ -25,6 +27,12 @@ const REPAIRS = [
   ['a day of the year counted from the end', allDay('20270101', 'FREQ=YEARLY;BYYEARDAY=-1'), '2027-12-30', 'FREQ=YEARLY;BYYEARDAY=-2,-1'],
   ['a weekday without pushing others out of COUNT', allDay('20270104', 'FREQ=WEEKLY;COUNT=10'), '2027-01-13', 'FREQ=WEEKLY;COUNT=19;BYDAY=MO,WE'],
   ['the month end without pushing others out of COUNT', allDay('20270131', 'FREQ=MONTHLY;COUNT=3'), '2027-02-28', 'FREQ=MONTHLY;COUNT=5;BYMONTHDAY=28,29,30,31;BYSETPOS=-1'],
+  ['one of two days of the month, keeping both', allDay('20270130', 'FREQ=MONTHLY;BYMONTHDAY=30,31'), '2027-02-28', 'FREQ=MONTHLY;BYMONTHDAY=28,30,31'],
+  ['a short month out of two', allDay('20270131', 'FREQ=YEARLY;BYMONTH=1,2'), '2027-02-28', 'FREQ=YEARLY;BYMONTH=1,2;BYMONTHDAY=28,31'],
+  ['a month end that has to be a Friday', allDay('20270101', 'FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=31'), '2027-04-30', 'FREQ=MONTHLY;BYMONTHDAY=30,31;BYDAY=FR'],
+  ['the month end of a rule that had a BYSETPOS', allDay('20270131', 'FREQ=MONTHLY;BYMONTHDAY=31;BYSETPOS=1'), '2027-02-28', 'FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1'],
+  ['a list that counts from both ends', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=1,-1'), '2027-02-27', 'FREQ=MONTHLY;BYMONTHDAY=-1,1,27'],
+  ['weekdays with and without a position', allDay('20270101', 'FREQ=MONTHLY;BYDAY=MO,-1FR'), '2027-01-13', 'FREQ=MONTHLY;BYDAY=-1FR,MO,2WE'],
   ['COUNT used up by another fix', allDay('20270104', 'FREQ=WEEKLY;COUNT=2'), '2027-01-19', 'FREQ=WEEKLY;COUNT=6;BYDAY=MO,TU'],
 ];
 
@@ -87,6 +95,9 @@ test('offers nothing when the day is already there', () => {
 
 test('offers nothing when it would need a COUNT over the limit', () => {
   assert.equal(repair(allDay('20270101', 'FREQ=DAILY;COUNT=1'), '2077-01-01'), null);
+  const lastAllowed = repair(allDay('20270101', 'FREQ=DAILY;COUNT=1'), '2054-05-18');
+  assert.equal(lastAllowed.rule, 'FREQ=DAILY;COUNT=10000');
+  assert.equal(repair(allDay('20270101', 'FREQ=DAILY;COUNT=1'), '2054-05-19'), null, 'one more');
 });
 
 test('writes every kind of start back the way it was read', () => {
@@ -98,4 +109,10 @@ test('writes every kind of start back the way it was read', () => {
   ]) {
     assert.equal(formatSchedule(parseSchedule(text)), text);
   }
+});
+
+test('days within a range include both ends and leave out EXDATE', () => {
+  const schedule = parseSchedule(allDay('20270101', 'FREQ=DAILY', 'EXDATE:20270104'));
+  const days = daysWithin(schedule, toDayNumber(2027, 1, 3), toDayNumber(2027, 1, 5));
+  assert.deepEqual([...days].map(formatDay), ['2027-01-03', '2027-01-05']);
 });

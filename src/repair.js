@@ -91,9 +91,9 @@ function withRule(schedule, changes) {
  */
 function withPosition(schedule, part, fromStart, total) {
   const list = schedule.rule[part];
-  const countsFromEnd = list.length > 0 && list.every((value) => value < 0);
+  const countsFromEnd = list.every((value) => value < 0);
   const value = countsFromEnd ? fromStart - total - 1 : fromStart;
-  return withRule(schedule, { [part]: [...list, value].sort((x, y) => x - y) });
+  return withRule(schedule, { [part]: [...list, value] });
 }
 
 /**
@@ -170,20 +170,17 @@ function editUntilIncluded(schedule, date) {
 /**
  * The usual fix for "on the 31st": take the 31st, or the last day of a month
  * that is shorter. RFC 5545 has no direct way to say it, but listing the
- * possible last days and keeping the latest one does the same.
+ * possible last days and keeping the latest one does the same. Whether that
+ * brings back the day asked for is checked by the caller.
  */
-function moveToMonthEnd(schedule, date) {
+function moveToMonthEnd(schedule) {
   const { rule } = schedule;
   const [wanted] = rule.BYMONTHDAY;
-  const isMonthEnd = date.day === daysInMonth(date.year, date.month);
   const picksOneDay =
     (rule.freq === 'MONTHLY' || (rule.freq === 'YEARLY' && rule.BYMONTH.length === 1)) &&
     rule.BYMONTHDAY.length === 1 &&
-    rule.BYDAY.length === 0 &&
-    rule.BYYEARDAY.length === 0 &&
-    rule.BYSETPOS.length === 0 &&
     timesOfDay(schedule).length === 1;
-  if (!picksOneDay || !isMonthEnd || wanted <= date.day) return null;
+  if (!picksOneDay) return null;
   const lastDays = [28, 29, 30, 31].filter((day) => day <= wanted);
   return reread(withRule(schedule, { BYMONTHDAY: lastDays, BYSETPOS: [-1] }));
 }
@@ -225,6 +222,8 @@ function sideEffects(before, after, dayNumber) {
   return { added: onlyIn(fresh, old), removed: onlyIn(old, fresh) };
 }
 
+const disturbed = ({ added, removed }) => added.length + removed.length;
+
 /**
  * @returns {{rule: string, schedule: string, day: string, added: string[], removed: string[]}|null}
  *   the edit that disturbs the fewest other days, or null if none works
@@ -240,7 +239,7 @@ export function suggestRepair(schedule, dayText) {
 
   const unlimited = withRule(schedule, { count: null });
   return (
-    [moveToMonthEnd(unlimited, date), editUntilIncluded(unlimited, date)]
+    [moveToMonthEnd(unlimited), editUntilIncluded(unlimited, date)]
       .map((edited) => edited && withCountRestored(schedule, edited, date.dayNumber))
       .filter((edited) => edited && explainDay(edited, dayToAdd).happens)
       .map((edited) => ({
@@ -249,6 +248,6 @@ export function suggestRepair(schedule, dayText) {
         day: dayToAdd,
         ...sideEffects(schedule, edited, date.dayNumber),
       }))
-      .sort((a, b) => a.added.length + a.removed.length - b.added.length - b.removed.length)[0] ?? null
+      .sort((a, b) => disturbed(a) - disturbed(b))[0] ?? null
   );
 }

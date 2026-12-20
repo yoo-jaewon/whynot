@@ -116,3 +116,19 @@ test('no zone changes its clocks twice within three days, which wallToInstant re
     }
   }
 });
+
+test('times that a clock change puts out of order are sorted by real time', () => {
+  // 02:30 moves to 03:30, past the 03:00 that was planned after it.
+  const list = zoned('America/New_York', '20270314T000000', 'FREQ=DAILY;COUNT=2;BYHOUR=2,3;BYMINUTE=0,30;BYSETPOS=2,3');
+  assert.deepEqual(local(list), ['2027-03-14T03:00:00', '2027-03-14T03:30:00']);
+});
+
+test('a time moved into the next week falls in between the times of that week', () => {
+  // Samoa skipped Friday 30 December 2011, the last day of a week that starts on Saturday.
+  const list = zoned('Pacific/Apia', '20111224T090000', 'FREQ=WEEKLY;COUNT=4;WKST=SA;BYDAY=FR,SA;BYHOUR=9,15;BYSETPOS=1,4');
+  assert.deepEqual(local(list), ['2011-12-24T09:00:00', '2011-12-31T09:00:00', '2011-12-31T15:00:00', '2012-01-06T15:00:00']);
+});
+
+test('a limit of zero lists nothing', () => {
+  assert.deepEqual(zoned('Asia/Seoul', '20270101T090000', 'FREQ=DAILY;COUNT=3', 0), []);
+});

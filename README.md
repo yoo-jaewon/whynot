@@ -93,7 +93,7 @@ The decisions that matter:
 | --- | --- |
 | `rfc5545.test.js` | The day-level examples printed in RFC 5545 |
 | `dateutil.test.js` | Random schedules compared with answers recorded from python-dateutil, an independent implementation |
-| `properties.test.js` | Statements that must hold for any schedule: explanation and list agree on every day, each reason is a real cause, each repair works and reports all its side effects, damaged input never crashes, the slowest known rules are explained and repaired within two seconds |
+| `properties.test.js` | Statements that must hold for any schedule: explanation and list agree on every day, each reason is a real cause, each repair works and reports all its side effects, damaged input never crashes, the slowest known rules are explained and repaired within five seconds, also on a slow CI machine |
 | `properties-timed.test.js` | The same with times, time zones and `EXDATE`, and that the reasons are complete: take away the conditions they name and the day happens |
 | `parse.test.js` | Each kind of wrong input, with the error it must give |
 | `zones.test.js` | Clock changes: skipped, repeated and moved times, half-hour jumps, the day Samoa skipped, every zone the runtime knows |

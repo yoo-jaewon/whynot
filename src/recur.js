@@ -95,7 +95,8 @@ export function weekdayPosition(rule, date) {
 }
 
 export function describeDay(dayNumber) {
-  return { ...fromDayNumber(dayNumber), dayNumber };
+  const { year, month, day } = fromDayNumber(dayNumber);
+  return { year, month, day, dayNumber };
 }
 
 const activeFilters = (rule) => DAY_FILTERS.filter(({ part }) => rule[part].length > 0);
@@ -122,10 +123,10 @@ export function periodIndexOf({ start, rule }, dayNumber) {
 
 /** First and last day of a period. */
 export function periodAt({ start, rule }, index) {
+  // Daily rules come here once per day, so they skip the date arithmetic.
+  if (rule.freq === 'DAILY') return { first: start.day + index, last: start.day + index };
   const { year, month } = fromDayNumber(start.day);
   switch (rule.freq) {
-    case 'DAILY':
-      return { first: start.day + index, last: start.day + index };
     case 'WEEKLY': {
       const first = startOfWeek(start.day, rule.wkst) + index * 7;
       return { first, last: first + 6 };

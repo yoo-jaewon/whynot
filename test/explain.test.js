@@ -23,6 +23,13 @@ const SINGLE_REASONS = [
   ['BYMONTHDAY', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=22,23'), '2027-02-21', 'It is the 21st. The rule wants the 22nd or 23rd.'],
   ['BYMONTHDAY', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=-2'), '2027-02-28', 'It is the 28th. The rule wants the 2nd last day.'],
   ['BYMONTHDAY', allDay('20270131', 'FREQ=MONTHLY'), '2027-02-28', 'February 2027 has only 28 days. The rule wants the 31st.'],
+  ['BYMONTHDAY', allDay('20270113', 'FREQ=MONTHLY'), '2027-02-12', 'It is the 12th. The rule wants the 13th.'],
+  ['BYMONTHDAY', allDay('20270128', 'FREQ=MONTHLY'), '2027-02-27', 'It is the 27th. The rule wants the 28th.'],
+  ['BYMONTHDAY', allDay('20270101', 'FREQ=MONTHLY;BYMONTHDAY=20,31'), '2027-02-10', 'It is the 10th. The rule wants the 20th or 31st.'],
+  ['BYDAY', allDay('20270101', 'FREQ=MONTHLY;BYDAY=MO,2TU'), '2027-01-19', 'It is the 3rd Tuesday of the month. The rule wants Monday or the 2nd Tuesday.'],
+  ['BYDAY', allDay('20270104', 'FREQ=WEEKLY;UNTIL=20270112'), '2027-01-12', 'It is a Tuesday. The rule wants Monday.'],
+  ['BYDAY', 'DTSTART:20270104T120000\nRRULE:FREQ=WEEKLY;BYDAY=TU;BYHOUR=9,15', '2027-01-04', 'It is a Monday. The rule wants Tuesday.'],
+  ['EXDATE', allDay('20270101', 'FREQ=DAILY;COUNT=2', 'EXDATE:20270102'), '2027-01-02', 'The rule covers this day, but EXDATE removes it.'],
   ['BYDAY', allDay('20270104', 'FREQ=WEEKLY;BYDAY=MO,FR'), '2027-01-12', 'It is a Tuesday. The rule wants Monday or Friday.'],
   ['BYDAY', allDay('20270101', 'FREQ=MONTHLY;BYDAY=2TU,-1TU'), '2027-01-19', 'It is the 3rd Tuesday of the month. The rule wants the last Tuesday or the 2nd Tuesday.'],
   ['BYDAY', allDay('20270101', 'FREQ=MONTHLY;BYDAY=5TU'), '2027-02-23', 'It is the 4th and the last Tuesday of the month. The rule wants the 5th Tuesday.'],
@@ -138,6 +145,19 @@ test('refuses questions that are not about a day', () => {
   }
 });
 
+test('a day before the start can be passed over by BYSETPOS as well', () => {
+  const schedule = allDay('20270201', 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1');
+  assert.deepEqual(parts(ask(schedule, '2027-01-28')), ['DTSTART', 'BYSETPOS']);
+  assert.deepEqual(parts(ask(schedule, '2027-01-29')), ['DTSTART']);
+});
+
+test('the first and last year can be asked about, the years outside cannot', () => {
+  const schedule = parseSchedule(allDay('20270101', 'FREQ=DAILY'));
+  assert.equal(explainDay(schedule, '1583-01-01').happens, false);
+  assert.equal(explainDay(schedule, '9999-12-31').happens, true);
+  assert.throws(() => explainDay(schedule, '1582-12-31'), RuleError);
+});
+
 test('gaps are the months a rule skips without saying so', () => {
   const gaps = (rule, periods = 12) => findGaps(parseSchedule(allDay('20270131', rule)), periods).map(({ label }) => label);
   assert.deepEqual(gaps('FREQ=MONTHLY'), ['February 2027', 'April 2027', 'June 2027', 'September 2027', 'November 2027']);
@@ -148,4 +168,8 @@ test('gaps are the months a rule skips without saying so', () => {
   assert.deepEqual(gaps('FREQ=MONTHLY;COUNT=1'), []);
   assert.deepEqual(gaps('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', 4), ['2027', '2029', '2030']);
   assert.deepEqual(gaps('FREQ=DAILY'), []);
+  assert.deepEqual(gaps('FREQ=MONTHLY;INTERVAL=3', 4), ['April 2027']);
+  const gapsFrom = (date, rule) => findGaps(parseSchedule(allDay(date, rule)), 4).map(({ label }) => label);
+  assert.deepEqual(gapsFrom('20270228', 'FREQ=MONTHLY;BYMONTHDAY=30'), [], 'February ends on the day it starts');
+  assert.deepEqual(gapsFrom('99991031', 'FREQ=MONTHLY'), ['November 9999'], 'the last year counts, the next does not');
 });
