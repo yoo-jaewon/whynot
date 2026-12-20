@@ -11,9 +11,9 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parseSchedule } from '../src/index.js';
 import { formatDay, startOfWeek } from '../src/calendar.js';
-import { expand } from './helpers.js';
+import { expand } from '../support/helpers.js';
 
-const fixture = JSON.parse(readFileSync(new URL('./fixtures/dateutil.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(readFileSync(new URL('../support/dateutil.json', import.meta.url), 'utf8'));
 
 // 1 January 2039 is in week 52 of 2038. dateutil answers 53. Python's own
 // date.isocalendar() says 52, which calendar.test.js checks as well.

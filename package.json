@@ -8,7 +8,7 @@
   "bin": { "whynot": "bin/whynot.js" },
   "exports": "./src/index.js",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test",
     "mutate": "node scripts/mutate.js",
     "demo": "node scripts/demo.js"
   }

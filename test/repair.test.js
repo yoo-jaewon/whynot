@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { explainDay, formatSchedule, parseSchedule, suggestRepair } from '../src/index.js';
-import { allDay, expand } from './helpers.js';
+import { allDay, expand } from '../support/helpers.js';
 
 const repair = (text, day) => suggestRepair(parseSchedule(text), day);
 

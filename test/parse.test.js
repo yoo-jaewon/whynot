@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RuleError, parseSchedule } from '../src/index.js';
-import { allDay, expand } from './helpers.js';
+import { allDay, expand } from '../support/helpers.js';
 
 const DAILY = 'RRULE:FREQ=DAILY';
 const timed = (rule) => `DTSTART:20270101T090000\nRRULE:${rule}`;

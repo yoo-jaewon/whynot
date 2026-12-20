@@ -17,7 +17,7 @@ import dateutil
 from dateutil.rrule import rrulestr
 
 LIMIT = 12
-TARGET = pathlib.Path(__file__).parent.parent / "test/fixtures/dateutil.json"
+TARGET = pathlib.Path(__file__).parent.parent / "support/dateutil.json"
 
 warnings.simplefilter("ignore")
 cases = []

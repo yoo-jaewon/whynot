@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RuleError, explainDay, findGaps, parseSchedule } from '../src/index.js';
 import { formatSeconds } from '../src/calendar.js';
-import { allDay } from './helpers.js';
+import { allDay } from '../support/helpers.js';
 
 const ask = (text, day) => explainDay(parseSchedule(text), day);
 const parts = ({ reasons }) => reasons.map(({ part }) => part);

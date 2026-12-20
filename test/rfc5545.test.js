@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { expand } from './helpers.js';
+import { expand } from '../support/helpers.js';
 
 const EXAMPLES = [
   ['daily for 10 occurrences', 'FREQ=DAILY;COUNT=10', '1997-09-02 09-03 09-04 09-05 09-06 09-07 09-08 09-09 09-10 09-11'],

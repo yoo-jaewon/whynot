@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { RuleError, explainDay, formatSchedule, parseSchedule, suggestRepair } from '../src/index.js';
 import { formatDay } from '../src/calendar.js';
 import { rejectingFilters, describeDay } from '../src/recur.js';
-import { expand, randomFrom, randomSchedule } from './helpers.js';
+import { expand, randomFrom, randomSchedule } from '../support/helpers.js';
 
 // WHYNOT_EFFORT=3 npm test tries three times as many.
 const EFFORT = Number(process.env.WHYNOT_EFFORT ?? 1);

@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const FILES = ['calendar.js', 'zone.js', 'parse.js', 'recur.js', 'explain.js', 'repair.js'];
-const TIMEOUT_MS = 120_000;
+const QUICK_TIMEOUT_MS = 15_000;
+const SLOW_TIMEOUT_MS = 60_000;
 
 const SWAPS = [
   [/===/g, '!=='],
@@ -56,7 +57,7 @@ function findMutants(file) {
   );
 }
 
-function testsFail(folder, files) {
+function testsFail(folder, files, timeout) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, ['--test', ...files], {
       cwd: folder,
@@ -64,7 +65,7 @@ function testsFail(folder, files) {
       env: { ...process.env, WHYNOT_EFFORT: '0.3' },
     });
     // A mutant that loops forever has been noticed too.
-    const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT_MS);
+    const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
     child.on('exit', (code) => {
       clearTimeout(timer);
       resolve(code !== 0);
@@ -85,7 +86,7 @@ let next = 0;
 
 async function work() {
   const folder = mkdtempSync(join(tmpdir(), 'whynot-mutant-'));
-  for (const name of ['src', 'test', 'bin', 'package.json']) {
+  for (const name of ['src', 'test', 'support', 'bin', 'package.json']) {
     cpSync(join(ROOT, name), join(folder, name), { recursive: true });
   }
   while (next < mutants.length) {
@@ -94,9 +95,12 @@ async function work() {
     const target = join(folder, 'src', mutant.file);
     const original = readFileSync(target, 'utf8');
     writeFileSync(target, mutant.source);
-    const isCaught = (await testsFail(folder, quick)) || (await testsFail(folder, inTest(SLOW)));
+    const isCaught = 
+      (await testsFail(folder, quick, QUICK_TIMEOUT_MS)) ||
+      (await testsFail(folder, inTest(SLOW), SLOW_TIMEOUT_MS));
     writeFileSync(target, original);
     if (!isCaught) survivors.push(mutant);
+    process.stderr.write(`\r${next} of ${mutants.length}`);
   }
   rmSync(folder, { recursive: true });
 }
