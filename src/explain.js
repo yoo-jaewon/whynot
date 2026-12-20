@@ -25,6 +25,7 @@ import {
   dayOfYear,
   describeDay,
   isPicked,
+  longestPossibleSilence,
   periodAt,
   periodIndexOf,
   positionScope,
@@ -167,15 +168,20 @@ function occurrencesAround(schedule, dayNumber) {
  * COUNT rules have to be counted from the beginning.
  */
 export function periodToStartFrom(schedule, dayNumber) {
-  const { interval, count } = schedule.rule;
+  const { interval, count, until } = schedule.rule;
   if (count !== null) return 0;
-  // Two days early, because a clock change can move an occurrence past midnight.
-  const nearest = Math.floor(periodIndexOf(schedule, dayNumber - 2) / interval) * interval;
-  for (let index = nearest; index > 0; index -= interval) {
+  const lastDay = until === null ? dayNumber : Math.min(dayNumber, Math.floor(until / SECONDS_PER_DAY) + 1);
+  const nearest = Math.floor(periodIndexOf(schedule, lastDay) / interval) * interval;
+  const furthest = nearest - longestPossibleSilence(schedule.rule) * interval;
+  for (let index = nearest; index > Math.max(0, furthest); index -= interval) {
     const hasEarlier = candidateOccurrences(schedule, index).some(
-      (occurrence) => !occurrence.excluded && wallDayOf(occurrence) < dayNumber,
+      (occurrence) =>
+        !occurrence.excluded &&
+        wallDayOf(occurrence) < dayNumber &&
+        (until === null || occurrence.key <= until),
     );
-    if (hasEarlier) return index;
+    // One more period back, because a clock change can move an occurrence into this one.
+    if (hasEarlier) return Math.max(0, index - interval);
   }
   return 0;
 }

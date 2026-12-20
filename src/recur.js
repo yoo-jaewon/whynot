@@ -21,6 +21,20 @@ import { offsetAt, wallToInstant } from './zone.js';
 
 const LAST_DAY = toDayNumber(MAX_YEAR, 12, 31);
 
+// The Gregorian calendar, weekdays included, repeats exactly every 400 years.
+const PERIODS_IN_400_YEARS = { DAILY: 146097, WEEKLY: 20871, MONTHLY: 4800, YEARLY: 400 };
+
+const greatestCommonDivisor = (a, b) => (b === 0 ? a : greatestCommonDivisor(b, a % b));
+
+/**
+ * How many periods in a row can be empty before the rule is proven never to
+ * match again. After this many steps the calendar is back where it started.
+ */
+export function longestPossibleSilence({ freq, interval }) {
+  const periods = PERIODS_IN_400_YEARS[freq];
+  return periods / greatestCommonDivisor(periods, interval);
+}
+
 /** True if the list holds the position counted from the start or from the end. */
 const holdsPosition = (list, position, total) =>
   list.includes(position) || list.includes(position - total - 1);
@@ -84,8 +98,10 @@ export function describeDay(dayNumber) {
   return { ...fromDayNumber(dayNumber), dayNumber };
 }
 
+const activeFilters = (rule) => DAY_FILTERS.filter(({ part }) => rule[part].length > 0);
+
 export function rejectingFilters(rule, date) {
-  return DAY_FILTERS.filter(({ part, accepts }) => rule[part].length > 0 && !accepts(rule, date));
+  return activeFilters(rule).filter(({ accepts }) => !accepts(rule, date));
 }
 
 /** How many frequency periods (days, weeks, months, years) a day is after DTSTART's. */
@@ -141,13 +157,23 @@ export function timesOfDay({ start, rule }) {
 
 /** Wall clock times the BY parts match in a period, before BYSETPOS picks from them. */
 export function candidatesIn(schedule, index) {
+  const { rule } = schedule;
   const { first, last } = periodAt(schedule, index);
+  const filters = activeFilters(rule);
   const times = timesOfDay(schedule);
   const candidates = [];
-  for (let day = first; day <= Math.min(last, LAST_DAY); day += 1) {
-    if (rejectingFilters(schedule.rule, describeDay(day)).length === 0) {
+  let day = first;
+  while (day <= Math.min(last, LAST_DAY)) {
+    const date = describeDay(day);
+    if (rule.BYMONTH.length > 0 && !rule.BYMONTH.includes(date.month)) {
+      // Nothing else in this month can match either.
+      day += daysInMonth(date.year, date.month) - date.day + 1;
+      continue;
+    }
+    if (filters.every(({ accepts }) => accepts(rule, date))) {
       for (const time of times) candidates.push(day * SECONDS_PER_DAY + time);
     }
+    day += 1;
   }
   return candidates;
 }
@@ -198,6 +224,8 @@ function mergeByTime(occurrences) {
  */
 export function* walk(schedule, fromIndex = 0) {
   const { start, rule } = schedule;
+  const longestSilence = longestPossibleSilence(rule);
+  let silence = 0;
   let number = 0;
   let pending = [];
 
@@ -215,7 +243,12 @@ export function* walk(schedule, fromIndex = 0) {
   for (let index = fromIndex; periodAt(schedule, index).first <= LAST_DAY; index += rule.interval) {
     if (isPastUntil(schedule, index)) break;
     const found = occurrencesIn(schedule, index);
-    if (found.length === 0) continue;
+    if (found.length === 0) {
+      silence += 1;
+      if (silence >= longestSilence) break;
+      continue;
+    }
+    silence = 0;
     // Hold back anything a clock change pushed past the start of this period.
     const earliest = Math.min(...found.map(({ key }) => key));
     const finished = yield* release(pending.filter(({ key }) => key < earliest));
