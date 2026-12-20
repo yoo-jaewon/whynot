@@ -21,6 +21,8 @@ import { assertZone, wallToInstant } from './zone.js';
 export const MAX_INPUT_LENGTH = 20_000;
 export const MAX_COUNT = 10_000;
 const MAX_INTERVAL = 100_000;
+// Every 15 minutes. Without a cap, three long lists ask for 86400 times a day.
+const MAX_TIMES_PER_DAY = 96;
 
 const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 const SUB_DAILY = ['HOURLY', 'MINUTELY', 'SECONDLY'];
@@ -214,7 +216,12 @@ function parseRule(text, start) {
     rule[part] = parts.has(part) ? parseNumberList(part, parts.get(part), range) : [];
   }
   assertPartsCombine(rule, start);
-  return { ...rule, ...impliedParts(rule, start) };
+  const complete = { ...rule, ...impliedParts(rule, start) };
+  const times = complete.BYHOUR.length * complete.BYMINUTE.length * complete.BYSECOND.length;
+  if (times > MAX_TIMES_PER_DAY) {
+    fail('too-many-times', `The rule asks for ${times} times a day. The limit is ${MAX_TIMES_PER_DAY}.`);
+  }
+  return complete;
 }
 
 function splitRuleParts(text) {
